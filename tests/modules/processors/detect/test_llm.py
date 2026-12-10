@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from georg.core.contracts import BoundaryDetector
-from georg.core.errors import ConfigError
+from georg.core.errors import ConfigError, ModuleError
 from georg.core.types import (
     AudioSegment,
     SegmentLabel,
@@ -221,3 +221,20 @@ def test_times_outside_service_fall_back() -> None:
     p = det.detect(segs, 42 * MIN, tr)
     assert "outside the service" in p.explanation
     assert "Fell back" in p.explanation
+
+
+def test_retryable_model_failure_propagates() -> None:
+    """A retryable error (e.g. a failed model download) is not swallowed."""
+
+    class RetryableLlama:
+        def create_chat_completion(self, messages: Any, **kwargs: Any) -> Any:
+            raise ModuleError("download failed", retryable=True)
+
+        def close(self) -> None:
+            pass
+
+    segs = build([("music", 5), ("speech", 30), ("music", 5)])
+    tr = transcript((6 * 60, 6 * 60 + 1))
+    det = LlmBoundaryDetector({"context_size": 2048}, model_factory=lambda o: RetryableLlama())
+    with pytest.raises(ModuleError):
+        det.detect(segs, 42 * MIN, tr)

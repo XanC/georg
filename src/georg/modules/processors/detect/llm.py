@@ -191,6 +191,8 @@ class LlmBoundaryDetector:
         try:
             answer = self._ask(outline)
         except ModuleError as exc:
+            if exc.retryable:
+                raise
             return self._fallback(base, f"The model failed: {exc}")
         if answer is None:
             return self._fallback(base, "The model gave no usable sermon times.")
