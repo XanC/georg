@@ -701,7 +701,13 @@ def test_preacher_names_lists_used_speaker_terms(monkeypatch: pytest.MonkeyPatch
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         return httpx.Response(
-            200, json=[{"name": "Rev. A &amp; B"}, {"name": " Vicar C "}, {"name": ""}]
+            200,
+            json=[
+                {"name": "Rev. A &amp; B", "count": 9},
+                {"name": "C", "count": 0},
+                {"name": " Vicar C ", "count": 2},
+                {"name": "", "count": 1},
+            ],
         )
 
     out, _ = make_output(handler, monkeypatch)

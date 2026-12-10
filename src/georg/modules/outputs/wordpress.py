@@ -291,7 +291,8 @@ class WordPressOutput:
         """Names in the preacher taxonomy that have published sermons, most sermons first.
 
         Reads the core REST API without authentication, so preachers from before Georg are
-        listed too; parent terms that group a person's titles have no sermons and are left out.
+        listed too. Parent terms that group a person's titles have no sermons of their own and
+        are left out (WordPress lists them despite `hide_empty` when a child term is used).
         """
         taxonomy = self.options.term_fields.get("preacher")
         if not taxonomy:
@@ -305,7 +306,7 @@ class WordPressOutput:
                         "hide_empty": "true",
                         "orderby": "count",
                         "order": "desc",
-                        "_fields": "name",
+                        "_fields": "name,count",
                         "per_page": SERMON_LIST_PAGE_SIZE,
                         "page": page,
                     },
@@ -314,7 +315,7 @@ class WordPressOutput:
                 )
                 response.raise_for_status()
                 rows = response.json()
-                names += [html.unescape(str(row["name"])).strip() for row in rows]
+                names += [html.unescape(str(r["name"])).strip() for r in rows if int(r["count"])]
                 pages = int(response.headers.get("X-WP-TotalPages") or page)
                 if page >= pages or len(rows) < SERMON_LIST_PAGE_SIZE:
                     break
