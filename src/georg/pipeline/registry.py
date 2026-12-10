@@ -37,10 +37,7 @@ PROCESSOR_TYPES: dict[Role, dict[str, str]] = {
         "ina_speech_segmenter": f"{_P}.classify:InaSpeechSegmenterClassifier",
         "ina_yamnet": f"{_P}.classify:InaYamnetClassifier",
     },
-    "detector": {
-        "heuristic": f"{_P}.detect:HeuristicBoundaryDetector",
-        "llm": f"{_P}.detect:LlmBoundaryDetector",
-    },
+    "detector": {"llm": f"{_P}.detect:LlmBoundaryDetector"},
     "transcriber": {
         "faster_whisper": f"{_P}.transcribe:FasterWhisperTranscriber",
         "openai_compatible": f"{_P}.transcribe:OpenAICompatibleTranscriber",
@@ -101,6 +98,10 @@ def build_processor(role: Role, config: ModuleConfig) -> Any:
     """Construct the module registered for `config.type` in `role`."""
     target = PROCESSOR_TYPES[role].get(config.type)
     if target is None:
+        if role == "detector" and config.type == "heuristic":
+            raise ConfigError(
+                'the heuristic boundary detector was removed; use type = "llm" instead'
+            )
         known = ", ".join(sorted(PROCESSOR_TYPES[role]))
         raise ConfigError(f"unknown {role} type {config.type!r} (known: {known})")
     return _construct(target, config.options)

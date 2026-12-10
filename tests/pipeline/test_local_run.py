@@ -385,7 +385,7 @@ def test_sermon_transcription_failure_falls_back(
 def test_build_processors_from_config() -> None:
     config = ProcessorsConfig(
         classifier=ModuleConfig(type="ina_speech_segmenter"),
-        detector=ModuleConfig(type="heuristic", options={"quiet_window_ms": 300_000}),
+        detector=ModuleConfig(type="llm", options={"context_size": 2048}),
         transcriber=ModuleConfig(type="faster_whisper", options={"model": "small"}),
         sermon_transcriber=ModuleConfig(type="faster_whisper", options={"model": "large-v3"}),
         formatter=ModuleConfig(type="openai_chat", options={"api_key": "x"}),
@@ -396,12 +396,25 @@ def test_build_processors_from_config() -> None:
     assert "small" in built.transcriber.version
     assert built.sermon_transcriber is not None
     assert "large-v3" in built.sermon_transcriber.version
-    assert built.detector.params.quiet_window_ms == 300_000  # type: ignore[attr-defined]
+    assert built.detector.options.context_size == 2048  # type: ignore[attr-defined]
 
 
 def test_unknown_type_is_config_error() -> None:
     with pytest.raises(ConfigError, match="known: faster_whisper, openai_compatible"):
         build_processor("transcriber", ModuleConfig(type="nope"))
+
+
+def test_heuristic_detector_config_error_points_to_llm() -> None:
+    with pytest.raises(ConfigError, match='use type = "llm"'):
+        build_processor("detector", ModuleConfig(type="heuristic"))
+
+
+def test_llm_is_default_detector() -> None:
+    assert ProcessorsConfig(
+        classifier=ModuleConfig(type="c"),
+        transcriber=ModuleConfig(type="t"),
+        metadata=ModuleConfig(type="m"),
+    ).detector == ModuleConfig(type="llm")
 
 
 def test_parse_boundaries() -> None:
@@ -433,7 +446,7 @@ def test_build_processors_gives_rules_the_configured_calendar(tmp_path: Path) ->
     local.write_text('[canonical]\n"Church Anniversary" = ["Anniversary Sunday"]\n', "utf-8")
     config = ProcessorsConfig(
         classifier=ModuleConfig(type="ina_speech_segmenter"),
-        detector=ModuleConfig(type="heuristic"),
+        detector=ModuleConfig(type="llm"),
         transcriber=ModuleConfig(type="faster_whisper"),
         metadata=ModuleConfig(type="rules"),
     )

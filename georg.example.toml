@@ -37,12 +37,13 @@ options = { folder_id = "env:GEORG_DRIVE_FOLDER_ID", credentials_file = "env:GOO
 
 [processors]
 classifier = { type = "ina_yamnet" }
-detector = { type = "heuristic" }
-# LLM alternative (needs the `llm` extra): a local chat model reads a condensed outline
-# of the whole-service transcript and picks the sermon, then the edges are refined with
-# the classifier segments. Slower (~a minute per service) but copes with long non-sermon
-# speech (confirmation rites, long prayers). Falls back to the heuristic when unsure.
-# detector = { type = "llm", options = { cache_dir = "/var/lib/georg/models" } }
+# Local chat model (needs the `llm` extra): reads a condensed outline of the
+# whole-service transcript and picks the sermon without positional assumptions, then
+# the edges are refined with the classifier segments. Slower (~a minute per service)
+# but copes with long non-sermon speech (confirmation rites, long prayers). When the
+# model cannot find the sermon, the proposal is a zero-confidence placeholder that
+# the reviewer must correct. This is the default when `detector` is omitted.
+detector = { type = "llm", options = { cache_dir = "/var/lib/georg/models" } }
 # Local Whisper (needs the `whisper` extra); no API key or subscription.
 # Defaults are tuned for long service recordings: `vad_filter` (default true) and
 # `condition_on_previous_text` (default false) prevent the classic Whisper loop where

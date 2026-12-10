@@ -18,15 +18,16 @@ from georg.modules.processors.detect.llm import (
     LlmBoundaryDetector,
     build_outline,
     parse_times,
+    service_span,
 )
 
 MIN = 60_000
 S = 1_000
 
 
-def build(spec: list[tuple[SegmentLabel, float]]) -> list[AudioSegment]:
+def build(spec: list[tuple[SegmentLabel, float]], offset_ms: int = 0) -> list[AudioSegment]:
     out = []
-    pos = 0
+    pos = offset_ms
     for label, minutes in spec:
         end = pos + round(minutes * MIN)
         out.append(AudioSegment(range=TimeRange(start_ms=pos, end_ms=end), label=label))
@@ -142,15 +143,18 @@ def test_unparseable_reply_retries_then_falls_back() -> None:
     det = detector(model)
     p = det.detect(segs, 42 * MIN, tr)
     assert len(model.calls) == 2
-    assert "Fell back" in p.explanation
-    assert p.confidence <= 0.5
+    assert "could not find the sermon" in p.explanation
+    assert "longest continuous speech run" in p.explanation
+    assert p.confidence == 0
+    assert (p.boundaries.sermon_start_ms, p.boundaries.sermon_end_ms) == (299_700, 2_101_000)
 
 
 def test_no_transcript_falls_back() -> None:
     segs = build([("music", 5), ("speech", 30), ("music", 5)])
     det = detector(FakeLlama("10:00 30:00"))
     p = det.detect(segs, 42 * MIN, None)
-    assert "Fell back" in p.explanation
+    assert "could not find the sermon" in p.explanation
+    assert p.confidence == 0
 
 
 def test_implausible_length_falls_back() -> None:
@@ -160,7 +164,7 @@ def test_implausible_length_falls_back() -> None:
     det = detector(FakeLlama("5:00 65:00"))  # a 60-minute "sermon"
     p = det.detect(segs, 70 * MIN, tr)
     assert "implausibly long" in p.explanation
-    assert "Fell back" in p.explanation
+    assert "could not find the sermon" in p.explanation
 
 
 def test_transcript_only_refinement() -> None:
@@ -210,7 +214,7 @@ def test_model_failure_falls_back() -> None:
     tr = transcript((6 * 60, 6 * 60 + 1))
     det = LlmBoundaryDetector({"context_size": 2048}, model_factory=lambda o: FailingLlama())
     p = det.detect(segs, 42 * MIN, tr)
-    assert "Fell back" in p.explanation
+    assert "could not find the sermon" in p.explanation
     assert "model failed" in p.explanation
 
 
@@ -220,7 +224,7 @@ def test_times_outside_service_fall_back() -> None:
     det = detector(FakeLlama("100:00 120:00"))
     p = det.detect(segs, 42 * MIN, tr)
     assert "outside the service" in p.explanation
-    assert "Fell back" in p.explanation
+    assert "could not find the sermon" in p.explanation
 
 
 def test_retryable_model_failure_propagates() -> None:
@@ -238,3 +242,73 @@ def test_retryable_model_failure_propagates() -> None:
     det = LlmBoundaryDetector({"context_size": 2048}, model_factory=lambda o: RetryableLlama())
     with pytest.raises(ModuleError):
         det.detect(segs, 42 * MIN, tr)
+
+
+def test_fallback_without_speech_is_valid_zero_confidence() -> None:
+    segs = build([("music", 5), ("silence", 30), ("music", 5)])
+    det = detector(FakeLlama("10:00 30:00"))
+    p = det.detect(segs, 42 * MIN, None)
+    b = p.boundaries
+    assert p.confidence == 0
+    assert b.service_start_ms <= b.sermon_start_ms < b.sermon_end_ms <= b.service_end_ms
+    assert "No speech run exists" in p.explanation
+    assert "must be checked" in p.explanation
+
+
+def test_fallback_proposes_longest_speech_run_not_first_position() -> None:
+    segs = build([("music", 5), ("speech", 5), ("silence", 1), ("speech", 20), ("music", 5)])
+    det = detector(FakeLlama("10:00 30:00"))
+    p = det.detect(segs, 38 * MIN, None)
+    assert p.confidence == 0
+    assert (p.boundaries.sermon_start_ms, p.boundaries.sermon_end_ms) == (
+        11 * MIN - 300,
+        31 * MIN + 1_000,
+    )
+
+
+SERVICE_SHAPE: list[tuple[SegmentLabel, float]] = [
+    ("silence", 3),
+    ("noise", 2),
+    ("music", 6),
+    ("speech", 3),
+    ("music", 5),
+    ("speech", 10),
+    ("music", 3),
+    ("speech", 18),
+    ("music", 4),
+    ("speech", 10),
+    ("music", 6),
+    ("speech", 2),
+    ("music", 3),
+    ("silence", 3),
+]
+
+
+def test_service_span_in_long_recording_uses_last_active_service() -> None:
+    duration = 4 * 60 * MIN
+    earlier = build(SERVICE_SHAPE, offset_ms=20 * MIN)
+    later = build(SERVICE_SHAPE, offset_ms=125 * MIN)
+    start, end, notes, _ = service_span(earlier + later, duration)
+    assert (start, end) == (130 * MIN, 200 * MIN + 10 * S)
+    assert "2 active stretch(es)" in " ".join(notes)
+
+
+def test_service_start_and_end_from_classifier_activity() -> None:
+    segments = [
+        AudioSegment(range=TimeRange(start_ms=0, end_ms=40_000), label="music"),
+        AudioSegment(range=TimeRange(start_ms=40_000, end_ms=600_000), label="speech"),
+        AudioSegment(range=TimeRange(start_ms=610_000, end_ms=613_000), label="speech"),
+        AudioSegment(range=TimeRange(start_ms=613_000, end_ms=700_000), label="silence"),
+    ]
+    start, end, notes, _ = service_span(segments, 700_000)
+    assert start == 0
+    assert end == 615_000
+    text = " ".join(notes)
+    assert "first sustained music" in text
+    assert "trailing speech/music segment" in text
+
+
+def test_service_span_without_classifier_activity_is_whole_recording() -> None:
+    start, end, notes, _ = service_span([], 10 * MIN)
+    assert (start, end) == (0, 10 * MIN)
+    assert "whole recording" in " ".join(notes)

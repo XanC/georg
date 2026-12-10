@@ -52,7 +52,7 @@ The defaults are tuned for long service recordings with music and noise: `vad_fi
 
 ## Optional extra `llm`
 
-Installed with `uv sync --extra llm` (or `pip install georg[llm]`). Needed only by the `llama_cpp` transcript formatter (the default) and the `llm` boundary detector, which import it lazily.
+Installed with `uv sync --extra llm` (or `pip install georg[llm]`). Needed by the `llama_cpp` transcript formatter (the default formatter) and the `llm` boundary detector (the default detector), which import it lazily.
 
 | Dependency | Use | License | Notes |
 |---|---|---|---|

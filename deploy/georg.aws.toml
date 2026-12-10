@@ -30,7 +30,7 @@ options = { folder_id = "env:GEORG_DRIVE_FOLDER_ID", credentials_file = "env:GOO
 
 [processors]
 classifier = { type = "ina_yamnet", options = { yamnet = { cache_dir = "/var/lib/georg/models" } } }
-detector = { type = "heuristic" }
+detector = { type = "llm", options = { cache_dir = "/var/lib/georg/models" } }
 # Local Whisper (needs the `whisper` extra); no API key or subscription.
 transcriber = { type = "faster_whisper", options = { model = "large-v3-turbo", compute_type = "int8", language = "en" } }
 # Hosted alternative (lemonfox.ai or any OpenAI-compatible API):

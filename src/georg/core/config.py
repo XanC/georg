@@ -69,7 +69,8 @@ def default_renditions() -> tuple[RenditionSpec, ...]:
 
 class ProcessorsConfig(_Section):
     classifier: ModuleConfig
-    detector: ModuleConfig
+    detector: ModuleConfig = ModuleConfig(type="llm")
+    """Defaults to the local transcript-outline detector, which needs no API key."""
     transcriber: ModuleConfig
     sermon_transcriber: ModuleConfig | None = None
     """Optional transcriber used again on the extracted sermon audio."""
