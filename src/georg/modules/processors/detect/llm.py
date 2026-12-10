@@ -351,6 +351,8 @@ class LlmBoundaryDetector:
             content = result["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
             raise ModuleError(f"{TYPE_NAME}: unexpected chat response shape") from exc
+        except ModuleError:
+            raise
         except Exception as exc:
             raise ModuleError(f"{TYPE_NAME}: model failed: {exc}") from exc
         if not isinstance(content, str):
