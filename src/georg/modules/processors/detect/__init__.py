@@ -5,5 +5,11 @@ from georg.modules.processors.detect.heuristic import (
     HeuristicBoundaryDetector,
     HeuristicDetectorParams,
 )
+from georg.modules.processors.detect.llm import LlmBoundaryDetector, LlmDetectorOptions
 
-__all__ = ["HeuristicBoundaryDetector", "HeuristicDetectorParams"]
+__all__ = [
+    "HeuristicBoundaryDetector",
+    "HeuristicDetectorParams",
+    "LlmBoundaryDetector",
+    "LlmDetectorOptions",
+]

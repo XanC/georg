@@ -1,0 +1,8 @@
+Below is a condensed outline of the transcript of a recorded church service, one line every $interval seconds: the time in minutes and seconds, then the first words spoken in that interval. A dash means nothing was transcribed there, usually music or silence.
+
+The service contains exactly one sermon: the preacher's continuous preaching on a biblical text, usually ten to thirty minutes long. The sermon is not the scripture readings, the prayers, the announcements, a baptism or confirmation rite, the creed, or the blessing, even when those are long stretches of speech.
+
+Reply with only the start and end time of the sermon in minutes:seconds, separated by a space, for example: 15:00 26:30
+
+Outline:
+$text
