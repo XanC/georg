@@ -695,6 +695,43 @@ def test_sermons_between_pages_through_the_range(monkeypatch: pytest.MonkeyPatch
     assert "X-Georg-Signature" not in seen[0].headers
 
 
+def test_preacher_names_lists_used_speaker_terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json=[
+                {"name": "Rev. A &amp; B", "count": 9},
+                {"name": "C", "count": 0},
+                {"name": " Vicar C ", "count": 2},
+                {"name": "", "count": 1},
+            ],
+        )
+
+    out, _ = make_output(handler, monkeypatch)
+    assert out.preacher_names() == ["Rev. A & B", "Vicar C"]
+    assert seen[0].url.path == "/wp-json/wp/v2/ctc_sermon_speaker"
+    assert seen[0].url.params["hide_empty"] == "true"
+    assert seen[0].url.params["orderby"] == "count"
+    assert "X-Georg-Signature" not in seen[0].headers
+
+
+def test_preacher_names_without_a_preacher_taxonomy(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request expected")
+
+    out, _ = make_output(handler, monkeypatch, term_fields={"scripture": "ctc_sermon_book"})
+    assert out.preacher_names() == []
+
+
+def test_preacher_names_failure_is_a_module_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    out, _ = make_output(lambda request: httpx.Response(503), monkeypatch)
+    with pytest.raises(ModuleError, match="preacher lookup failed"):
+        out.preacher_names()
+
+
 def test_sermons_between_failure_is_a_module_error(monkeypatch: pytest.MonkeyPatch) -> None:
     out, _ = make_output(lambda request: httpx.Response(503), monkeypatch)
     with pytest.raises(ModuleError, match="lookup by date failed"):

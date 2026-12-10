@@ -104,9 +104,9 @@ require_approval = true
 # Optional metadata fields left off the review form; saving keeps their values.
 # Any of: preacher, series, summary, occasion, scripture, service_time.
 # hidden_fields = ["series", "summary"]
-# The Preacher field suggests names (it still accepts any name): preachers of sermons
-# within preacher_recent_days of the reviewed service first, then the rest of Georg's
-# history (most frequent first), then these full names.
+# The Preacher field is a dropdown of preachers of sermons within preacher_recent_days
+# of the reviewed service; "More preachers…" adds the rest of Georg's history (most
+# frequent first) and these full names, and "New preacher…" accepts any other name.
 # preachers = ["The Rev. Jane Example", "John Example"]
 # preacher_recent_days = 90
 # Told when a service is ready for review and when a job fails for good.

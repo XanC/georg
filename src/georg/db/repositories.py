@@ -11,7 +11,7 @@ import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -466,14 +466,14 @@ class SermonRepository:
         recent_days: int,
         seeds: Sequence[str] = (),
         exclude_sermon_id: int | None = None,
-    ) -> list[str]:
+    ) -> "PreacherChoices":
         """Preacher names to offer when reviewing a service on `service_date`.
 
         Names come from each other sermon's latest approved revision, else the revision
-        it was last published from, else its current revision. Preachers of sermons
-        dated within `recent_days` of `service_date` come first, then the rest of the
-        history, each ordered by sermon count and then by latest date; then the `seeds`
-        not already listed. Names are trimmed and de-duplicated exactly.
+        it was last published from, else its current revision. `recent` holds preachers
+        of sermons dated within `recent_days` of `service_date`; `others` the rest of the
+        history, then the `seeds` not already listed. Each group is ordered by sermon
+        count and then by latest date; names are trimmed and de-duplicated exactly.
         """
         rows = self.session.execute(
             select(Sermon.id, Sermon.current_revision_id, Service.service_date)
@@ -521,14 +521,13 @@ class SermonRepository:
                 and abs((when - service_date).days) <= recent_days
             )
             (recent if near else rest).append((name, when))
-        listed: list[str] = []
-        for group in (recent, rest):
-            listed.extend(n for n in _by_count_then_date(group) if n not in listed)
+        first = _by_count_then_date(recent)
+        others = [n for n in _by_count_then_date(rest) if n not in first]
         for seed in seeds:
             name = seed.strip()
-            if name and name not in listed:
-                listed.append(name)
-        return listed
+            if name and name not in first and name not in others:
+                others.append(name)
+        return PreacherChoices(first, others)
 
     @staticmethod
     def boundaries(revision: SermonRevision) -> ServiceBoundaries:
@@ -542,6 +541,15 @@ class SermonRepository:
     @staticmethod
     def metadata(revision: SermonRevision) -> SermonMetadata:
         return SermonMetadata.model_validate(revision.sermon_metadata)
+
+
+class PreacherChoices(NamedTuple):
+    recent: list[str]
+    others: list[str]
+
+    @property
+    def all(self) -> list[str]:
+        return [*self.recent, *self.others]
 
 
 def _by_count_then_date(entries: Sequence[tuple[str, date | None]]) -> list[str]:

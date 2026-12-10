@@ -32,6 +32,7 @@ from georg.db.repositories import (
     IdentityRepository,
     NotCurrentRevisionError,
     NotFoundError,
+    PreacherChoices,
     PublicationRepository,
     SermonRepository,
     ServiceRepository,
@@ -340,6 +341,29 @@ def create_app(
             raise LookupError(f"{target.name}: sermon lookup failed")
         return hit[1]
 
+    preacher_cache: dict[str, tuple[float, list[str]]] = {}
+
+    def website_preachers() -> list[str]:
+        """Preacher names from every wordpress target's site, cached (failures as no names)
+        for WEBSITE_CACHE_S."""
+        names: list[str] = []
+        now = time.monotonic()
+        for target in config.outputs:
+            if target.type != "wordpress":
+                continue
+            hit = preacher_cache.get(target.name)
+            if hit is None or now - hit[0] >= WEBSITE_CACHE_S:
+                try:
+                    lookup = getattr(
+                        build_output(target, timezone=config.timezone), "preacher_names", None
+                    )
+                    found = list(lookup()) if callable(lookup) else []
+                except Exception:
+                    found = []
+                hit = preacher_cache[target.name] = (now, found)
+            names += hit[1]
+        return names
+
     def same_date_posts(session: Session, services: Sequence[Service]) -> dict[int, dict[str, Any]]:
         """Per service id: the posts the website already has on the sermon's date that
         aren't its own publication, and the targets whose lookup failed (never raised).
@@ -555,13 +579,13 @@ def create_app(
             "preview": preview,
             "cut_previews": cut_previews,
             "hidden": set(config.review.hidden_fields),
-            "preacher_suggestions": (
-                []
+            "preachers": (
+                PreacherChoices([], [])
                 if "preacher" in config.review.hidden_fields
                 else sermons.preacher_suggestions(
                     sermons.metadata(revision).service_date or service.service_date,
                     recent_days=config.review.preacher_recent_days,
-                    seeds=config.review.preachers,
+                    seeds=[*config.review.preachers, *website_preachers()],
                     exclude_sermon_id=sermon_id,
                 )
             ),

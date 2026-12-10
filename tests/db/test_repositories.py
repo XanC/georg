@@ -300,21 +300,24 @@ def test_preacher_suggestions_order_window_and_seeds(sessions: sessionmaker[Sess
     with sessions() as s:
         repo = SermonRepository(s)
         seeds = ["  Pastor Eric ", "The Rev. New", "", "The Rev. New", "Guest"]
-        names = repo.preacher_suggestions(
+        choices = repo.preacher_suggestions(
             date(2026, 11, 1), recent_days=90, seeds=seeds, exclude_sermon_id=current
         )
-        assert names == [
-            "Pastor Eric", "Next Week", "Vicar Sarah", "Bishop Tom",
+        assert choices.recent == ["Pastor Eric", "Next Week", "Vicar Sarah", "Bishop Tom"]
+        assert choices.others == [
             "Old Pastor", "Guest", "pastor eric", "Moved", "Undated", "The Rev. New",
         ]  # fmt: skip
         # Relative to the reviewed service's date, not today.
         march = repo.preacher_suggestions(date(2026, 3, 15), recent_days=90)
-        assert march[:2] == ["Old Pastor", "Pastor Eric"]  # Guest is 104 days before
+        assert march.recent == ["Old Pastor"]  # Guest is 104 days before
+        assert march.all[:2] == ["Old Pastor", "Pastor Eric"]
         wider = repo.preacher_suggestions(date(2026, 3, 15), recent_days=110)
-        assert wider[:2] == ["Old Pastor", "Guest"]
-        assert "Being Reviewed" in march
-        assert repo.preacher_suggestions(None, recent_days=90)[0] == "Old Pastor"
-        assert repo.preacher_suggestions(date(2026, 11, 1), recent_days=0)[0] == "Being Reviewed"
+        assert wider.recent == ["Old Pastor", "Guest"]
+        assert "Being Reviewed" in march.others
+        undated = repo.preacher_suggestions(None, recent_days=90)
+        assert undated.recent == [] and undated.others[0] == "Old Pastor"
+        today = repo.preacher_suggestions(date(2026, 11, 1), recent_days=0)
+        assert today.recent == ["Being Reviewed"]
 
 
 def test_preacher_suggestions_prefer_approved_then_published(
@@ -337,4 +340,4 @@ def test_preacher_suggestions_prefer_approved_then_published(
         pubs.mark_published(pub.id, ExternalRef(target="website", external_id="1"))
     with sessions() as s:
         names = SermonRepository(s).preacher_suggestions(date(2026, 11, 1), recent_days=90)
-    assert names == ["Approved", "Published", "Current Only"]
+    assert names.recent == ["Approved", "Published", "Current Only"] and names.others == []

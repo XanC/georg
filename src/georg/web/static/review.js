@@ -62,6 +62,77 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", trackUnsaved);
   else trackUnsaved();
+  // Preacher dropdown: recent preachers, "More preachers…" for the rest, "New preacher…"
+  // to type a name. The text input stays the submitted field; without JS it is all there is.
+  var MORE = "\u0000more", NEW = "\u0000new";
+  function preacherPicker() {
+    var pick = document.getElementById("preacher-pick");
+    var input = document.getElementById("f-preacher");
+    if (!pick || !input) return;
+    var recent = JSON.parse(pick.dataset.recent), others = JSON.parse(pick.dataset.others);
+    var expanded, adding;
+    function add(parent, value, text) {
+      var o = document.createElement("option");
+      o.value = value;
+      o.textContent = text;
+      parent.appendChild(o);
+    }
+    function group(label) {
+      var g = document.createElement("optgroup");
+      g.label = label;
+      pick.appendChild(g);
+      return g;
+    }
+    function build() {
+      var current = input.value.trim();
+      pick.textContent = "";
+      var original = input.defaultValue.trim();
+      var listed = recent.concat(expanded ? others : []);
+      if (!current || !original) add(pick, "", "Choose the preacher…");
+      [original, current].forEach(function (n, i) {
+        if (n && listed.indexOf(n) < 0 && !(i && (adding || n === original))) add(pick, n, n);
+      });
+      var both = expanded && recent.length && others.length;
+      recent.forEach(function (n) { add(both ? group("Recent") : pick, n, n); });
+      if (expanded) {
+        var rest = both ? group("Everyone else") : pick;
+        others.forEach(function (n) { add(rest, n, n); });
+      } else if (others.length) add(pick, MORE, "More preachers…");
+      add(pick, NEW, "New preacher…");
+      pick.value = adding ? NEW : current;
+      input.hidden = !adding;
+    }
+    function reset() {
+      var current = input.value.trim();
+      adding = false;
+      expanded = !recent.length || (recent.indexOf(current) < 0 && others.indexOf(current) >= 0);
+      build();
+    }
+    pick.addEventListener("change", function (event) {
+      event.stopPropagation();
+      if (pick.value === MORE) {
+        expanded = true;
+        build();
+        if (pick.showPicker) try { pick.showPicker(); } catch (e) { /* needs a user gesture */ }
+        return;
+      }
+      adding = pick.value === NEW;
+      if (!adding) input.value = pick.value;
+      build();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      if (adding) {
+        input.placeholder = "The new preacher's full name";
+        input.select();
+      }
+    });
+    var revert = document.getElementById("revert-form");
+    if (revert) revert.addEventListener("click", reset);
+    pick.hidden = false;
+    input.removeAttribute("list");
+    reset();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", preacherPicker);
+  else preacherPicker();
   // Media events don't bubble, so capture: one player at a time, including htmx-inserted ones.
   document.addEventListener("play", function (event) {
     document.querySelectorAll("audio, video").forEach(function (media) {
