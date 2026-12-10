@@ -86,10 +86,12 @@
     function build() {
       var current = input.value.trim();
       pick.textContent = "";
-      if (!current) add(pick, "", "Choose the preacher…");
-      else if (!adding && recent.indexOf(current) < 0 && (!expanded || others.indexOf(current) < 0)) {
-        add(pick, current, current);
-      }
+      var original = input.defaultValue.trim();
+      var listed = recent.concat(expanded ? others : []);
+      if (!current || !original) add(pick, "", "Choose the preacher…");
+      [original, current].forEach(function (n, i) {
+        if (n && listed.indexOf(n) < 0 && !(i && (adding || n === original))) add(pick, n, n);
+      });
       var both = expanded && recent.length && others.length;
       recent.forEach(function (n) { add(both ? group("Recent") : pick, n, n); });
       if (expanded) {
@@ -115,12 +117,12 @@
         return;
       }
       adding = pick.value === NEW;
-      input.value = adding ? "" : pick.value;
+      if (!adding) input.value = pick.value;
       build();
       input.dispatchEvent(new Event("input", { bubbles: true }));
       if (adding) {
         input.placeholder = "The new preacher's full name";
-        input.focus();
+        input.select();
       }
     });
     var revert = document.getElementById("revert-form");

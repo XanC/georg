@@ -978,7 +978,7 @@ def test_preacher_dropdown_in_a_browser(env: Env) -> None:
         assert preacher.input_value() == "The Rev. Seed"
 
         pick.select_option(label="New preacher…")
-        assert preacher.is_visible() and preacher.input_value() == ""
+        assert preacher.is_visible() and preacher.input_value() == "The Rev. Seed"
         preacher.fill("The Rev. Brand New")
         assert pick.input_value() == "\u0000new" and approve.is_disabled()
 
@@ -986,6 +986,16 @@ def test_preacher_dropdown_in_a_browser(env: Env) -> None:
         assert preacher.is_hidden() and preacher.input_value() == "Eric"
         assert pick.input_value() == "Eric" and approve.is_enabled()
         assert "More preachers…" in labels()
+
+        page.evaluate(
+            "const i = document.querySelector('input[name=preacher]'); i.defaultValue = 'Bulletin';"
+            "i.dispatchEvent(new Event('input', {bubbles: true}))"
+        )
+        page.locator("#revert-form").click()
+        pick.select_option(label="Pastor Jane")
+        assert labels()[:3] == ["Bulletin", "Pastor Jane", "Eric"]
+        pick.select_option(label="Bulletin")
+        assert preacher.input_value() == "Bulletin" and approve.is_enabled()
         browser.close()
 
 
