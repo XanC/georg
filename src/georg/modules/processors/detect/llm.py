@@ -59,10 +59,10 @@ class LlmDetectorOptions(LlamaModelOptions):
     retry_temperature: float = 0.3
     """Used for the single retry of an unparseable reply."""
     seed: int = 0
-    outline_interval_ms: int = 30_000
-    outline_words: int = 12
+    outline_interval_ms: int = Field(default=30_000, gt=0)
+    outline_words: int = Field(default=12, gt=0)
     """Opening words shown per interval."""
-    max_gap_ms: int = 45_000
+    max_gap_ms: int = Field(default=45_000, gt=0)
     """Speech gaps up to this long are pauses inside the sermon, not its edges."""
     back_walk_ms: int = 8 * 60_000
     """How far before the model's answer the start walk may reach."""
@@ -102,10 +102,13 @@ def build_outline(transcript: Transcript, duration_ms: int, interval_ms: int, wo
             for word in segment.words:
                 bins.setdefault(word.range.start_ms // interval_ms, []).append(word.text)
         else:
-            count = words + 1
-            bins.setdefault(segment.range.start_ms // interval_ms, []).extend(
-                segment.text.split()[:count]
-            )
+            # Hosted transcripts can arrive as one segment without word times;
+            # spread their words over the segment's span or later intervals stay empty.
+            tokens = segment.text.split()
+            span = max(segment.range.end_ms - segment.range.start_ms, 1)
+            for i, token in enumerate(tokens):
+                at = segment.range.start_ms + span * i // max(len(tokens), 1)
+                bins.setdefault(at // interval_ms, []).append(token)
     lines = []
     pos = 0
     while pos < duration_ms:
@@ -185,12 +188,21 @@ class LlmBoundaryDetector:
             return self._fallback(base, "No transcript for the outline.")
         o = self.options
         outline = build_outline(transcript, duration_ms, o.outline_interval_ms, o.outline_words)
-        answer = self._ask(outline)
+        try:
+            answer = self._ask(outline)
+        except ModuleError as exc:
+            return self._fallback(base, f"The model failed: {exc}")
         if answer is None:
             return self._fallback(base, "The model gave no usable sermon times.")
         guess_start, guess_end = answer
         service_start = base.boundaries.service_start_ms
         service_end = base.boundaries.service_end_ms
+        if guess_start >= service_end or guess_end <= service_start:
+            return self._fallback(
+                base,
+                f"The model's times ({_clock(guess_start)} to {_clock(guess_end)}) lie "
+                "outside the service.",
+            )
         notes: list[str] = []
         if segments:
             start, end, notes, music = self._refine_with_segments(

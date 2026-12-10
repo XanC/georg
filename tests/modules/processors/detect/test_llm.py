@@ -178,3 +178,46 @@ def test_transcript_only_refinement() -> None:
 def test_release_without_model() -> None:
     det = detector(FakeLlama("1:00 2:00"))
     det.release()
+
+
+def test_outline_spreads_wordless_segments() -> None:
+    """A hosted transcript without word times still fills later intervals."""
+    tr = Transcript(
+        language="en",
+        provider="fake",
+        segments=(
+            TranscriptSegment(
+                text=" ".join(f"w{i}" for i in range(60)),
+                range=TimeRange(start_ms=0, end_ms=120_000),
+            ),
+        ),
+    )
+    lines = build_outline(tr, 120_000, 30_000, 8).splitlines()
+    assert lines[0].startswith("0:00 w0")
+    assert lines[2].startswith("1:00 w30")
+    assert lines[3] != "1:30 —"
+
+
+def test_model_failure_falls_back() -> None:
+    class FailingLlama:
+        def create_chat_completion(self, messages: Any, **kwargs: Any) -> Any:
+            raise ValueError("context too small")
+
+        def close(self) -> None:
+            pass
+
+    segs = build([("music", 5), ("speech", 30), ("music", 5)])
+    tr = transcript((6 * 60, 6 * 60 + 1))
+    det = LlmBoundaryDetector({"context_size": 2048}, model_factory=lambda o: FailingLlama())
+    p = det.detect(segs, 42 * MIN, tr)
+    assert "Fell back" in p.explanation
+    assert "model failed" in p.explanation
+
+
+def test_times_outside_service_fall_back() -> None:
+    segs = build([("music", 5), ("speech", 30), ("music", 5)])
+    tr = transcript((6 * 60, 6 * 60 + 1))
+    det = detector(FakeLlama("100:00 120:00"))
+    p = det.detect(segs, 42 * MIN, tr)
+    assert "outside the service" in p.explanation
+    assert "Fell back" in p.explanation
