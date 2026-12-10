@@ -37,7 +37,10 @@ PROCESSOR_TYPES: dict[Role, dict[str, str]] = {
         "ina_speech_segmenter": f"{_P}.classify:InaSpeechSegmenterClassifier",
         "ina_yamnet": f"{_P}.classify:InaYamnetClassifier",
     },
-    "detector": {"heuristic": f"{_P}.detect:HeuristicBoundaryDetector"},
+    "detector": {
+        "heuristic": f"{_P}.detect:HeuristicBoundaryDetector",
+        "llm": f"{_P}.detect:LlmBoundaryDetector",
+    },
     "transcriber": {
         "faster_whisper": f"{_P}.transcribe:FasterWhisperTranscriber",
         "openai_compatible": f"{_P}.transcribe:OpenAICompatibleTranscriber",
