@@ -1,6 +1,8 @@
 Below is a condensed outline of the transcript of a recorded church service, one line every $interval seconds: the time in minutes and seconds, then the first words spoken in that interval. A dash means nothing was transcribed there, usually music or silence.
 
-The service contains exactly one sermon: the preacher's continuous preaching on a biblical text, usually ten to thirty minutes long. The sermon is not the scripture readings, the prayers, the announcements, a baptism or confirmation rite, the creed, or the blessing, even when those are long stretches of speech.
+A service like this usually has several speakers and many kinds of speech: a welcome and announcements, a confession and absolution, scripture readings (introduced like "the Old Testament reading", "the epistle is from", "the holy Gospel according to"), prayers, liturgical responses, communion, and one sermon. The sermon is the preacher's own continuous preaching on the biblical text, usually ten to thirty minutes long. It often begins shortly after the last scripture reading, sometimes after a stretch of music. It is the longest stretch of one person teaching in their own words, not reading scripture or praying.
+
+Do not pick the welcome or announcements, even if they are long. Do not pick the scripture readings. Do not pick the prayers, creed, liturgy, or communion words. Do not combine the readings and the sermon: the sermon is only the preacher's own preaching.
 
 Reply with only the start and end time of the sermon in minutes:seconds, separated by a space, for example: 15:00 26:30
 

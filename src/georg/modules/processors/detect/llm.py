@@ -62,8 +62,12 @@ class LlmDetectorOptions(LlamaModelOptions):
     outline_interval_ms: int = 30_000
     outline_words: int = 12
     """Opening words shown per interval."""
-    refine_window_ms: int = 180_000
-    """Each edge is refined within this far of the model's answer."""
+    max_gap_ms: int = 45_000
+    """Speech gaps up to this long are pauses inside the sermon, not its edges."""
+    back_walk_ms: int = 8 * 60_000
+    """How far before the model's answer the start walk may reach."""
+    forward_walk_ms: int = 15 * 60_000
+    """How far after the model's answer the end walk may reach."""
     min_sermon_ms: int = 5 * 60_000
     max_sermon_ms: int = 45 * 60_000
     max_music_fraction: float = 0.05
@@ -156,6 +160,7 @@ class LlmBoundaryDetector:
         self.version = (
             f"{TYPE_NAME}-r{_REVISION}-{o.model_name}-prompt-{prompt_id}"
             f"-t{o.temperature:g}-s{o.seed}-i{o.outline_interval_ms}-w{o.outline_words}"
+            f"+{self._heuristic.version}"
         )
 
     @classmethod
@@ -212,7 +217,7 @@ class LlmBoundaryDetector:
         confidence = 1.0
         if not segments:
             confidence *= 0.9
-        if music > 0.0:
+        if music > 0.01:
             confidence *= _PENALTY_MUSIC_INSIDE
             explanation += f" Confidence reduced: music covers {music:.1%} of the refined sermon."
         return BoundaryProposal(
@@ -233,20 +238,49 @@ class LlmBoundaryDetector:
         service_start: int,
         service_end: int,
     ) -> tuple[int, int, list[str], float]:
-        """Exact edges from classifier speech/music edges near the model's answer."""
+        """Exact edges from the continuous speech run the model's answer lies in.
+
+        The sermon is one continuous stretch of preaching: speech segments separated
+        only by short pauses. The hymns and liturgy around it break the run with gaps
+        much longer than a pause, so walking outward from the answer's midpoint while
+        gaps stay short finds the sermon's exact edges — even when the model's times
+        are minutes off. Music is not treated specially: hymns are long enough to
+        exceed the gap limit on their own, and misclassified organ fragments inside
+        the sermon must not break the walk.
+        """
         o = self.options
-        run = _Run(
-            HeuristicDetectorParams(), _normalize(segments, duration_ms), duration_ms, transcript
-        )
-        half = o.refine_window_ms // 2
-        # The model's times are outline intervals: the true edge lies up to one
-        # interval after them, so music ending that much later still precedes the sermon.
-        slack = o.outline_interval_ms
-        start = run.sermon_start(
-            max(guess_start - half, service_start), guess_start + slack, service_start
-        )
-        end = run.sermon_end(guess_end, min(guess_end + half, service_end), start, service_end)
-        return start, end, run.notes, _music_fraction(run, start, end)
+        segs = _normalize(segments, duration_ms)
+        run = _Run(HeuristicDetectorParams(), segs, duration_ms, transcript)
+        speech = sorted((s for s in segs if s.label == "speech"), key=lambda s: s.start)
+        if not speech:
+            return guess_start, guess_end, ["No speech segments; used the model's times."], 0.0
+        mid = (guess_start + guess_end) // 2
+        anchor = next((s for s in speech if s.start <= mid <= s.end), None)
+        if anchor is None:
+            anchor = min(speech, key=lambda s: abs((s.start + s.end) // 2 - mid))
+        notes = [
+            f"Edges walked outward from the speech at {_clock(anchor.start)}"
+            f" over gaps under {o.max_gap_ms // 1000}s."
+        ]
+        start = anchor.start
+        idx = speech.index(anchor)
+        while idx > 0:
+            prev = speech[idx - 1]
+            if start - prev.end > o.max_gap_ms or prev.end < guess_start - o.back_walk_ms:
+                break
+            start = prev.start
+            idx -= 1
+        start = max(start - 300, service_start)
+        end = anchor.end
+        idx = speech.index(anchor)
+        while idx < len(speech) - 1:
+            nxt = speech[idx + 1]
+            if nxt.start - end > o.max_gap_ms or nxt.start > guess_end + o.forward_walk_ms:
+                break
+            end = nxt.end
+            idx += 1
+        end = min(end + 1_000, service_end)
+        return start, end, notes, _music_fraction(run, start, end)
 
     def _sanity(self, segments: Sequence[AudioSegment], start: int, end: int) -> list[str]:
         """Why the refined sermon is implausible; empty when it is acceptable."""
