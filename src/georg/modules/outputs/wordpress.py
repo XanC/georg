@@ -287,6 +287,41 @@ class WordPressOutput:
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             raise ModuleError(f"{self.name}: sermon lookup by date failed: {exc}") from exc
 
+    def preacher_names(self) -> list[str]:
+        """Names in the preacher taxonomy that have published sermons, most sermons first.
+
+        Reads the core REST API without authentication, so preachers from before Georg are
+        listed too; parent terms that group a person's titles have no sermons and are left out.
+        """
+        taxonomy = self.options.term_fields.get("preacher")
+        if not taxonomy:
+            return []
+        names: list[str] = []
+        try:
+            for page in range(1, SERMON_LIST_MAX_PAGES + 1):
+                response = self._client.get(
+                    f"{self._rest}/wp/v2/{taxonomy}",
+                    params={
+                        "hide_empty": "true",
+                        "orderby": "count",
+                        "order": "desc",
+                        "_fields": "name",
+                        "per_page": SERMON_LIST_PAGE_SIZE,
+                        "page": page,
+                    },
+                    headers={"Accept": "application/json"},
+                    timeout=min(self.options.timeout_s, 5.0),
+                )
+                response.raise_for_status()
+                rows = response.json()
+                names += [html.unescape(str(row["name"])).strip() for row in rows]
+                pages = int(response.headers.get("X-WP-TotalPages") or page)
+                if page >= pages or len(rows) < SERMON_LIST_PAGE_SIZE:
+                    break
+            return [n for n in names if n]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            raise ModuleError(f"{self.name}: preacher lookup failed: {exc}") from exc
+
     def publish(self, request: PublicationRequest) -> ExternalRef:
         route = self._sermon_route(request.publication_key)
         fields = self.fields_to_send(request)

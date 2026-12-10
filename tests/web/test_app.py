@@ -734,9 +734,15 @@ WORDPRESS = {"outputs": [{"name": "website", "type": "wordpress", "options": {}}
 
 
 class _FakeSite:
-    def __init__(self, posts: list[dict[str, str]] | None) -> None:
+    def __init__(self, posts: list[dict[str, str]] | None, preachers: tuple[str, ...] = ()) -> None:
         self.posts = posts
+        self.preachers = list(preachers)
         self.calls: list[tuple[date, date]] = []
+
+    def preacher_names(self) -> list[str]:
+        if self.posts is None:
+            raise ModuleError("site unreachable")
+        return self.preachers
 
     def sermons_between(self, first: date, last: date) -> list[dict[str, str]]:
         self.calls.append((first, last))
@@ -755,6 +761,16 @@ def test_review_warns_about_another_sermon_on_the_date(
     html = env.client.get(f"/sermons/{env.sermon_id}").text
     assert "Published outside Georg for this date" in html
     assert '<a href="https://church.example/old/">Old &amp;lt;sermon&amp;gt;</a>' in html
+
+
+@pytest.mark.parametrize("env", [{**WORDPRESS, "preachers": ["The Rev. Seed"]}], indirect=True)
+def test_review_offers_the_websites_preachers(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    _other_sermon(env, "jane", date(2026, 10, 25), "Pastor Jane")
+    site = _FakeSite([], ("Rev. Site", "Pastor Jane", "The Rev. Seed"))
+    monkeypatch.setattr("georg.web.app.build_output", lambda *a, **k: site)
+    _login(env)
+    html = env.client.get(f"/sermons/{env.sermon_id}").text
+    assert """data-recent='["Pastor Jane"]' data-others='["The Rev. Seed", "Rev. Site"]'""" in html
 
 
 @pytest.mark.parametrize("env", [WORDPRESS], indirect=True)
