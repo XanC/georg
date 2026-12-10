@@ -690,7 +690,7 @@ def test_review_page_without_preacher_suggestions(env: Env) -> None:
     _login(env)
     html = env.client.get(f"/sermons/{env.sermon_id}").text
     assert 'name="preacher" value="Eric">' in html
-    assert "<datalist" not in html
+    assert "<datalist" not in html and "preacher-pick" not in html
 
 
 @pytest.mark.parametrize(
@@ -701,6 +701,10 @@ def test_review_page_suggests_preachers(env: Env) -> None:
     _other_sermon(env, "jane", date(2026, 10, 25), "Pastor Jane")
     _login(env)
     html = env.client.get(f"/sermons/{env.sermon_id}").text
+    assert (
+        """<select id="preacher-pick" hidden data-recent='["Pastor Jane"]'"""
+        """ data-others='["Pastor Old", "The Rev. Seed", "Eric"]'></select>"""
+    ) in html
     assert 'name="preacher" value="Eric" list="preacher-suggestions" autocomplete="off">' in html
     assert (
         '<datalist id="preacher-suggestions"><option value="Pastor Jane">'
@@ -924,6 +928,64 @@ def test_unsaved_edits_disable_approve_in_a_browser(env: Env) -> None:
         assert page.locator("#f-transcript").input_value() != "New words"
         assert page.locator("input[name=service_date]").input_value() == service_date
         assert approve.is_enabled() and note.is_hidden()
+        browser.close()
+
+
+@pytest.mark.parametrize("env", [{"preachers": ["The Rev. Seed"]}], indirect=True)
+def test_preacher_dropdown_in_a_browser(env: Env) -> None:
+    """Drives the preacher dropdown in review.js (see the test above for running it)."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    _other_sermon(env, "jane", date(2026, 10, 25), "Pastor Jane")
+    _other_sermon(env, "eric", date(2026, 10, 18), "Eric")
+    _other_sermon(env, "old", date(2025, 1, 5), "Pastor Old")
+    _login(env)
+
+    def serve(route: Any) -> None:
+        url = urlsplit(route.request.url)
+        response = env.client.get(url.path + (f"?{url.query}" if url.query else ""))
+        route.fulfill(
+            status=response.status_code, headers=dict(response.headers), body=response.content
+        )
+
+    with sync_api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(executable_path=os.environ.get("GEORG_TEST_CHROME"))
+        except sync_api.Error as exc:
+            pytest.skip(f"no Chromium for Playwright: {exc}")
+        page = browser.new_page()
+        page.route("**/*", serve)
+        page.goto(f"http://testserver/sermons/{env.sermon_id}")
+        pick = page.locator("#preacher-pick")
+        preacher = page.locator("input[name=preacher]")
+        approve = page.locator("button[data-needs-saved]")
+
+        def labels() -> list[str]:
+            return [o.strip() for o in pick.locator("option").all_inner_texts()]
+
+        assert pick.is_visible() and preacher.is_hidden()
+        assert pick.input_value() == "Eric"
+        assert labels() == ["Pastor Jane", "Eric", "More preachers…", "New preacher…"]
+
+        pick.select_option(label="Pastor Jane")
+        assert preacher.input_value() == "Pastor Jane" and approve.is_disabled()
+
+        pick.select_option(label="More preachers…")
+        assert labels() == [
+            "Pastor Jane", "Eric", "Pastor Old", "The Rev. Seed", "New preacher…",
+        ]  # fmt: skip
+        assert pick.input_value() == "Pastor Jane"
+        pick.select_option(label="The Rev. Seed")
+        assert preacher.input_value() == "The Rev. Seed"
+
+        pick.select_option(label="New preacher…")
+        assert preacher.is_visible() and preacher.input_value() == ""
+        preacher.fill("The Rev. Brand New")
+        assert pick.input_value() == "\u0000new" and approve.is_disabled()
+
+        page.locator("#revert-form").click()
+        assert preacher.is_hidden() and preacher.input_value() == "Eric"
+        assert pick.input_value() == "Eric" and approve.is_enabled()
+        assert "More preachers…" in labels()
         browser.close()
 
 

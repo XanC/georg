@@ -32,6 +32,7 @@ from georg.db.repositories import (
     IdentityRepository,
     NotCurrentRevisionError,
     NotFoundError,
+    PreacherChoices,
     PublicationRepository,
     SermonRepository,
     ServiceRepository,
@@ -555,8 +556,8 @@ def create_app(
             "preview": preview,
             "cut_previews": cut_previews,
             "hidden": set(config.review.hidden_fields),
-            "preacher_suggestions": (
-                []
+            "preachers": (
+                PreacherChoices([], [])
                 if "preacher" in config.review.hidden_fields
                 else sermons.preacher_suggestions(
                     sermons.metadata(revision).service_date or service.service_date,
