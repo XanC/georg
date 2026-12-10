@@ -165,12 +165,13 @@ def test_implausible_length_falls_back() -> None:
 
 def test_transcript_only_refinement() -> None:
     """Without classifier segments the edges come from transcript words."""
-    tr = transcript((906.0, 907.0), (1609.0, 1610.0))
+    stream = tuple((905.0 + i * 2.0, 906.0 + i * 2.0) for i in range(350))
+    tr = transcript(*stream)
     det = detector(FakeLlama("15:00 26:30"))
     p = det.detect([], 3_600_000, tr)
     b = p.boundaries
-    assert b.sermon_start_ms == pytest.approx(906_000, abs=2_000)
-    assert b.sermon_end_ms == pytest.approx(1_610_000, abs=2_000)
+    assert b.sermon_start_ms == pytest.approx(905_000, abs=2_000)
+    assert b.sermon_end_ms == pytest.approx(1_604_400, abs=2_000)
     assert "transcript words only" in p.explanation
 
 

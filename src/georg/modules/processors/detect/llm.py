@@ -363,14 +363,34 @@ def _refine_with_transcript(
         words = sorted(
             (s.range.start_ms, s.range.end_ms) for s in transcript.segments if s.text.strip()
         )
-    starts = [w for w in words if guess_start <= w[0] <= guess_start + 2 * o.outline_interval_ms]
-    start = starts[0][0] if starts else guess_start
+    if not words:
+        return guess_start, guess_end
+    # Same outward walk as the classifier-segment refinement, on word times: the
+    # sermon is continuous speech, so gaps longer than a pause end it.
+    word_gap_ms = 10_000
+    mid = (guess_start + guess_end) // 2
+    anchor_idx = next((i for i, w in enumerate(words) if w[0] <= mid <= w[1]), None)
+    if anchor_idx is None:
+        anchor_idx = min(range(len(words)), key=lambda i: abs(words[i][0] - mid))
+    start = words[anchor_idx][0]
+    i = anchor_idx
+    while i > 0:
+        prev = words[i - 1]
+        if start - prev[1] > word_gap_ms or prev[1] < guess_start - o.back_walk_ms:
+            break
+        start = prev[0]
+        i -= 1
     previous = [w[1] + 100 for w in words if w[1] <= start]
     floor = max(previous) if previous else 0
     start = max(start - 300, floor)
-    limit = guess_end + o.outline_interval_ms
-    ends = [w for w in words if start < w[1] <= limit]
-    end = ends[-1][1] if ends else max(guess_end, start + 1)
+    end = words[anchor_idx][1]
+    i = anchor_idx
+    while i < len(words) - 1:
+        nxt = words[i + 1]
+        if nxt[0] - end > word_gap_ms or nxt[0] > guess_end + o.forward_walk_ms:
+            break
+        end = nxt[1]
+        i += 1
     following = [w[0] - 100 for w in words if w[0] > end]
     cap = min(following) if following else end + 1_000
     end = max(end, min(end + 1_000, cap))
