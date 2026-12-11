@@ -74,6 +74,34 @@ def _config_file(tmp_path: Path, discovery: str = "") -> Path:
     return path
 
 
+def _processor_config(tmp_path: Path, detector: str) -> Path:
+    path = tmp_path / f"georg-{detector}.toml"
+    path.write_text(
+        f'instance = "test"\ndata_dir = "{tmp_path / "data"}"\n'
+        '[[inputs]]\nname = "drive"\ntype = "local_folder"\n[processors]\n'
+        'classifier = { type = "ina_speech_segmenter" }\n'
+        f'detector = {{ type = "{detector}" }}\n'
+        'transcriber = { type = "faster_whisper" }\nmetadata = { type = "rules" }\n'
+    )
+    return path
+
+
+def test_check_config_accepts_llm_detector(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _processor_config(tmp_path, "llm")
+    assert main(["check-config", "--config", str(config)]) == 0
+    assert "configuration valid" in capsys.readouterr().out
+
+
+def test_check_config_rejects_heuristic_detector(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _processor_config(tmp_path, "heuristic")
+    assert main(["check-config", "--config", str(config)]) == 1
+    assert 'use type = "llm"' in capsys.readouterr().err
+
+
 def test_discover_since_overrides_config_start_date(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

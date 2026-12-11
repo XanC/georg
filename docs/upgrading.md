@@ -24,10 +24,12 @@ sudo /opt/georg/deploy/upgrade.sh 0       # newest image within major 0
 ```
 
 The script pulls `ghcr.io/xanc/georg:<version>` (`$GEORG_REGISTRY` overrides the
-repository for private registries or testing), waits until no job is running
+repository for private registries or testing), validates the host configuration
+against that image with `georg check-config`, waits until no job is running
 (`georg db wait-idle`, `$GEORG_UPGRADE_TIMEOUT` seconds, default 600), recreates
-`georg-web` and `georg-worker`, and runs the same health check compose uses. On
-failure it switches back to the previous image and points at the pre-migration
+`georg-web` and `georg-worker`, and runs the same health check compose uses. A
+configuration failure stops before any container restarts. On a later failure the
+script switches back to the previous image and points at the pre-migration
 database backup.
 
 To make a pin survive a plain `docker compose up` (e.g. systemd restart), put

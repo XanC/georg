@@ -233,7 +233,7 @@ def test_registered_and_default_in_config(tmp_path: Path, monkeypatch: pytest.Mo
     path.write_text(
         f'instance = "t"\ndata_dir = "{tmp_path}"\n'
         '[[inputs]]\nname = "drive"\ntype = "local_folder"\n[processors]\n'
-        'classifier = { type = "ina_speech_segmenter" }\ndetector = { type = "heuristic" }\n'
+        'classifier = { type = "ina_speech_segmenter" }\ndetector = { type = "llm" }\n'
         'transcriber = { type = "faster_whisper" }\nmetadata = { type = "rules" }\n'
     )
     fake = FakeLlama(lambda chunk, n: "6")
