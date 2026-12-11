@@ -54,6 +54,8 @@ EOF
 }
 
 echo "upgrading Georg to $NEW_IMAGE (was $OLD_IMAGE)"
+# Images from earlier upgrades fill the root disk; the running one is kept for rollback.
+docker image prune -f
 docker pull "$NEW_IMAGE"
 
 echo "checking configuration against $NEW_IMAGE"
