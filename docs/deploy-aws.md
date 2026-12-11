@@ -198,7 +198,10 @@ Without `notify` addresses or `smtp` settings, no email is sent; failed jobs are
 marked as reported, so turning email on later sends no backlog. With SES in `us-east-2`:
 
 1. Verify the sending domain (or address) in SES and, while the account is in the SES
-   sandbox, each recipient — or request production access.
+   sandbox, each recipient — or request production access. Prefer a subdomain used
+   only by Georg (St. Paul: `georg.stpaulaustin.org`, sender
+   `georg@georg.stpaulaustin.org`), so the SES credentials cannot send as the church's
+   main domain. Set the stack's `SesIdentity` to it as well.
 2. Create SES SMTP credentials (SES console → SMTP settings; this creates an IAM user)
    and store them:
 
