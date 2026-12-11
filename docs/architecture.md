@@ -49,7 +49,7 @@ Key structural rules:
 | `modules/processors/*` | `classify` (audio state segmentation), `detect` (sermon boundaries), `transcribe`, `format`, `metadata` | — |
 | `modules/outputs/*` | `wordpress` (first), later `s3_podcast`, `filesystem` | — |
 | `web` | FastAPI app: server-rendered Jinja2 + htmx pages, JSON API, auth, audio streaming | Run long work inline (enqueues jobs) |
-| `cli` | `georg serve`, `georg worker`, `georg ingest <file/url>`, `georg run-stage`, `georg user add`, `georg db upgrade` | — |
+| `cli` | `georg serve`, `georg worker`, `georg ingest <file/url>`, `georg run-stage`, `georg check-config`, `georg user add`, `georg db upgrade` | — |
 
 Why a monolith with two process roles: one image, one deploy, one DB; the worker can be killed/restarted without affecting the UI. For a single small deployment, `georg serve --with-worker` can run both in one process.
 

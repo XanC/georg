@@ -56,6 +56,16 @@ EOF
 echo "upgrading Georg to $NEW_IMAGE (was $OLD_IMAGE)"
 docker pull "$NEW_IMAGE"
 
+echo "checking configuration against $NEW_IMAGE"
+if ! GEORG_IMAGE=$NEW_IMAGE compose run --rm --no-deps -T georg-web \
+    georg check-config --config /etc/georg/georg.toml; then
+    cat >&2 <<EOF
+$GEORG_ROOT/config/georg.toml is incompatible with $NEW_IMAGE.
+Fix the configuration and run the upgrade again; no container was restarted.
+EOF
+    exit 1
+fi
+
 # wait-idle runs under the NEW image: it predates this feature on the running one,
 # and it only reads the jobs table, so running the new image here migrates nothing.
 echo "waiting up to ${TIMEOUT}s for running jobs to finish"

@@ -575,6 +575,17 @@ def _user_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check_config(args: argparse.Namespace) -> int:
+    """Load the configuration and construct every processor without running a job."""
+    from georg.core.config import load_config
+    from georg.pipeline.registry import build_processors
+
+    config = load_config(args.config)
+    build_processors(config.processors, calendar=config.calendar)
+    print(f"{args.config}: configuration valid")
+    return 0
+
+
 def _drive_login(args: argparse.Namespace) -> int:
     from georg.gdrive import SCOPE_DRIVE, SCOPE_READONLY
     from georg.gdrive.login import load_client, login
@@ -632,6 +643,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--no-format", action="store_true", help="skip the transcript formatter")
     run.set_defaults(handler=_run)
+
+    check = commands.add_parser(
+        "check-config",
+        help="validate the configuration and construct its processors",
+        description="Load the TOML configuration and construct every configured processor "
+        "without running a job or downloading a model. Used by deploy/upgrade.sh to catch "
+        "configuration incompatibilities before switching images.",
+    )
+    check.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    check.set_defaults(handler=_check_config)
 
     disc = commands.add_parser("discover", help="find new recordings and queue them")
     disc.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
