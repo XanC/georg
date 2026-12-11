@@ -210,6 +210,15 @@ marked as reported, so turning email on later sends no backlog. With SES in `us-
    put /georg/GEORG_SMTP_PASSWORD …
    ```
 
+   The console gives that user permission to send as any identity in the account.
+   Replace its policy so it can send only as Georg's address:
+
+   ```json
+   {"Effect": "Allow", "Action": "ses:SendRawEmail",
+    "Resource": "arn:aws:ses:<region>:<account>:identity/<SesIdentity>",
+    "Condition": {"StringEquals": {"ses:FromAddress": "<sender address>"}}}
+   ```
+
 3. Keep `review.smtp.host = "email-smtp.us-east-2.amazonaws.com"` in `georg.toml`.
 
 The instance role also allows `ses:SendEmail`/`ses:SendRawEmail` for `SesIdentity`, for
